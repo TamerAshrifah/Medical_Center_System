@@ -30,7 +30,7 @@ class UpdateDoctorRequest extends FormRequest
                 'exists:rooms,id',
                 Rule::unique('doctors', 'room_id')->ignore($this->route('doctor_id'))
             ],
-            'appointment_duration' => ['sometimes', 'integer', 'min:1'],
+            'appointment_duration' => ['sometimes', 'integer', 'min:1', 'max:1440'],
         ];
     }
 }

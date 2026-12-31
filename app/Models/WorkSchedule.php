@@ -5,10 +5,11 @@ namespace App\Models;
 use App\Enums\WorkScheduleTypeEnum;
 use Illuminate\Database\Eloquent\Model;
 use App\Traits\HasStandardTimestamps;
+use App\Traits\HasMaker;
 
 class WorkSchedule extends Model
 {
-    use HasStandardTimestamps;
+    use HasStandardTimestamps, HasMaker;
 
     protected $guarded = [
         "id",
@@ -18,20 +19,16 @@ class WorkSchedule extends Model
         return [
             'effective_from_date' => 'datetime:Y-m-d',
             'effective_to_date' => 'datetime:Y-m-d',
-            'type' => WorkScheduleTypeEnum::class,
         ];
     }
     public function dayWorkTimes()
     {
         return $this->hasMany(DayWorkTime::class, 'work_schedule_id');
     }
-    public function doctorWorkSchedule()
+
+    protected function typeEnum(): string
     {
-        return $this->hasOne(DoctorWorkSchedule::class, 'work_schedule_id');
-    }
-    public function medicalCenterWorkSchedule()
-    {
-        return $this->hasOne(MedicalCenterWorkSchedule::class, 'work_schedule_id');
+        return WorkScheduleTypeEnum::class;
     }
 
 }

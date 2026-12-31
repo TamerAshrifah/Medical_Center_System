@@ -33,7 +33,7 @@ class DoctorSpecialityController extends Controller
      * use for the current user's role; So, DON'T DELETE IT OR CHANGE ITS NAME! otherwise 
      * the trait will break and the API responses will be wrong!
      */
-    private function resource(&$doctorSpecialityOrCollectionOfIt, bool $isCollection)
+    private function resource($doctorSpecialityOrCollectionOfIt, bool $isCollection)
     {
         switch ($this->currentUserRole()) {
             case UserRoleEnum::ADMIN:
@@ -44,25 +44,20 @@ class DoctorSpecialityController extends Controller
                 if ($isCollection)
                     return DoctorSpecialityToPatientResource::collection($doctorSpecialityOrCollectionOfIt);
                 return new DoctorSpecialityToPatientResource($doctorSpecialityOrCollectionOfIt);
-            case UserRoleEnum::DOCTOR: {
-                $isOwner = $doctorSpecialityOrCollectionOfIt->first()->doctor_id == Auth::user()->doctor->id;
-                if ($isCollection) {
-                    if (!$doctorSpecialityOrCollectionOfIt->isEmpty()) {
-                        if ($isOwner)
-                            return DoctorSpecialityToOwnerResource::collection($doctorSpecialityOrCollectionOfIt);
-                        return DoctorSpecialityToDoctorResource::collection($doctorSpecialityOrCollectionOfIt);
-                    }
-                    return DoctorSpecialityToDoctorResource::collection($doctorSpecialityOrCollectionOfIt);
-                } else {
-                    if ($isOwner)
-                        return new DoctorSpecialityToOwnerResource($doctorSpecialityOrCollectionOfIt);
-                    return new DoctorSpecialityToDoctorResource($doctorSpecialityOrCollectionOfIt);
-                }
-            }
+            case UserRoleEnum::DOCTOR:
+                // chosen record by record: a doctor gets the owner's view only of his/her own specialities
+                $ownDoctorId = Auth::user()->doctor->id;
+                $forDoctor = fn($record) => $record->doctor_id == $ownDoctorId
+                    ? new DoctorSpecialityToOwnerResource($record)
+                    : new DoctorSpecialityToDoctorResource($record);
+
+                return $isCollection
+                    ? collect($doctorSpecialityOrCollectionOfIt)->map($forDoctor)->values()
+                    : $forDoctor($doctorSpecialityOrCollectionOfIt);
             default:
-                if ($isCollection)
-                    return DoctorSpecialityToPatientResource::collection($doctorSpecialityOrCollectionOfIt);
-                return new DoctorSpecialityToPatientResource($doctorSpecialityOrCollectionOfIt);
+                return $isCollection
+                    ? DoctorSpecialityToPatientResource::collection($doctorSpecialityOrCollectionOfIt)
+                    : new DoctorSpecialityToPatientResource($doctorSpecialityOrCollectionOfIt);
         }
     }
 

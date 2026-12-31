@@ -15,7 +15,7 @@ class Visit extends Model
     protected function casts(): array
     {
         return [
-            'actual_time' => 'datetime:H:i',
+            'actual_time' => 'datetime:Y-m-d H:i',
         ];
     }
 
@@ -28,6 +28,5 @@ class Visit extends Model
     {
         return $this->hasMany(MedicalRecordAccess::class, 'visit_id');
     }
-
 
 }

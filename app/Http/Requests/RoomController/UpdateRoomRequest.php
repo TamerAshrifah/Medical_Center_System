@@ -30,7 +30,7 @@ class UpdateRoomRequest extends FormRequest
                 'max:20',
                 Rule::unique('rooms', 'name')->ignore($this->route('roomId'))
             ],
-            'monthly_rent' => ['sometimes', 'numeric', 'min:0'],
+            'monthly_rent' => ['sometimes', 'numeric', 'min:0', 'max:999999.99'],
         ];
     }
 }

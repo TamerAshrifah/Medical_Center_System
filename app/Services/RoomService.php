@@ -50,7 +50,7 @@ class RoomService extends Service
             $dto->toArray(),
             'Room',
             function ($room) {
-                $room->last_update_by_admin_id = Auth::id();
+                $room->last_update_by_admin_id = Auth::user()->admin->id;
             }
         );
     }

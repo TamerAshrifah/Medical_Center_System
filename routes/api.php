@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\CastBooleanRouteParameters;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AppointmentController;
 use App\Http\Controllers\AuthController;
@@ -48,10 +49,10 @@ $constraints = array_merge(
     ], '0|1|true|false'),
 );
 
-Route::where($constraints)->prefix('v1')->name('api.v1.')->group(function () {
+Route::where($constraints)->prefix('v1')->name('api.v1.')->middleware(CastBooleanRouteParameters::class)->group(function () {
 
     // Authentication (public, rate limited)
-    Route::controller(AuthController::class)->prefix('auth')->middleware('throttle:3,1')->group(function () {
+    Route::controller(AuthController::class)->prefix('auth')->middleware('throttle:3,1,auth')->group(function () {
         Route::post('register', 'register')->name('auth.register');
         Route::post('verify-otp', 'verifyOtp')->name('auth.verify-otp');
         Route::post('login', 'login')->name('auth.login');
@@ -62,7 +63,7 @@ Route::where($constraints)->prefix('v1')->name('api.v1.')->group(function () {
     Route::middleware('auth:sanctum')->group(function () {
 
         Route::post('auth/logout', [AuthController::class, 'logout'])
-            ->middleware('throttle:1,1')
+            ->middleware('throttle:1,1,logout')
             ->name('auth.logout');
 
         // Users
@@ -123,7 +124,7 @@ Route::where($constraints)->prefix('v1')->name('api.v1.')->group(function () {
             Route::get('monthly-reports', 'paginateMonthlyReports')
                 ->name('monthly-reports.index');
             Route::post('monthly-reports', 'requestMonthlyReport')
-                ->middleware('throttle:1,1')
+                ->middleware('throttle:1,1,monthly-reports')
                 ->name('monthly-reports.store');
         });
 
@@ -190,7 +191,8 @@ Route::where($constraints)->prefix('v1')->name('api.v1.')->group(function () {
         // Doctor specialities (a speciality linked to a doctor, with the doctor's experience data)
         Route::controller(DoctorSpecialityController::class)->group(function () {
             Route::post('doctor-specialities', 'store')
-                ->middleware('CheckDoctor')
+                // the speciality is added to the logged in doctor, so admins (who have no doctor profile) can't
+                ->middleware('CheckDoctorOnly')
                 ->name('doctor-specialities.store');
             Route::get('doctor-specialities', 'index')
                 ->middleware('CheckAdmin')
@@ -299,7 +301,7 @@ Route::where($constraints)->prefix('v1')->name('api.v1.')->group(function () {
         // Patient complaints
         Route::controller(PatientComplaintController::class)->group(function () {
             Route::post('complaints', 'store')
-                ->middleware(['CheckPatientOnly', 'throttle:1,1'])
+                ->middleware(['CheckPatientOnly', 'throttle:1,1,complaints'])
                 ->name('complaints.store');
             Route::get('complaints/with-reviewed/{with_reviewed}', 'paginate')
                 ->middleware('CheckAdmin')
@@ -307,7 +309,7 @@ Route::where($constraints)->prefix('v1')->name('api.v1.')->group(function () {
             Route::get('patients/{patient_id}/complaints', 'allPatientComplaints')
                 ->middleware(['CheckPatient', 'AllPatientComplaintsMiddleware'])
                 ->name('complaints.by-patient');
-            Route::get('complaints/{patient_id}', 'show')
+            Route::get('complaints/{id}', 'show')
                 ->middleware(['CheckPatient', 'ShowPatientComplaintMiddleware'])
                 ->name('complaints.show');
             // {reply}: the admin's reply text, {id}: the complaint being reviewed

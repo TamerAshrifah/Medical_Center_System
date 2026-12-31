@@ -8,9 +8,8 @@ use App\GeneralClasses\Response;
 use App\Mail\DoctorApologizeToPatientsMail;
 use App\Mail\MedicalCenterApologizeToDoctorsMail;
 use App\Mail\MedicalCenterApologizeToPatientsMail;
-use App\Models\DoctorUnavailability;
-use App\Models\MedicalCenterUnavailability;
-use App\Models\Unavailability;
+use App\Models\Admin;
+use App\Models\Doctor;
 use App\Repositories\Interfaces\AppointmentRepositoryInterface;
 use App\Repositories\Interfaces\DoctorRepositoryInterface;
 use App\Repositories\Interfaces\UnavailabilityRepositoryInterface;
@@ -32,7 +31,7 @@ class UnavailabilityService extends Service
         $records = $this->unavailabilityRepository->paginateDoctorsUnavailabilities($withPassed, $this->perPage);
         return ok($this->paginationMessage($records), $records->items());
     }
-    public function paginateDoctorUnavailabilities(bool $withPassed = false, $doctorId): Response
+    public function paginateDoctorUnavailabilities(bool $withPassed, $doctorId): Response
     {
         $records = $this->unavailabilityRepository->paginateDoctorUnavailabilities($withPassed, $this->perPage, $doctorId);
         return ok($this->paginationMessage($records), $records->items());
@@ -66,6 +65,11 @@ class UnavailabilityService extends Service
         $unavailabilityStartDate = date_ymd($dto->from_date);
         $unavailabilityEndDate = date_ymd($dto->to_date);
 
+        // The maker has no foreign key, so make sure it exists before anything is read or saved
+        $maker = $dto->type == UnavailabilityTypeEnum::DOCTOR
+            ? Doctor::findOrFail($makerId)
+            : Admin::findOrFail($makerId);
+
         if ($dto->type == UnavailabilityTypeEnum::DOCTOR) {
             if ($this->unavailabilityRepository->isThereConflictWithAnotherUnavailabilityForDoctor($unavailabilityStartDate, $unavailabilityEndDate, $makerId)) {
                 return fail(
@@ -84,22 +88,13 @@ class UnavailabilityService extends Service
             $emailsToApologizeTo = $this->appointmentRepository->allPendingAppointmentsEmailsInDateRange($unavailabilityStartDate, $unavailabilityEndDate);
         }
 
-        DB::transaction(function () use ($dto, $makerId, $unavailabilityStartDate, $unavailabilityEndDate) {
-            $unavailability = Unavailability::create($dto->toArray());
+        DB::transaction(function () use ($dto, $maker, $makerId, $unavailabilityStartDate, $unavailabilityEndDate) {
+            $maker->unavailabilities()->create($dto->toArray());
 
-            if ($dto->type == UnavailabilityTypeEnum::DOCTOR) {
-                DoctorUnavailability::create([
-                    'unavailability_id' => $unavailability->id,
-                    'doctor_id' => $makerId,
-                ]);
+            if ($dto->type == UnavailabilityTypeEnum::DOCTOR)
                 $this->appointmentRepository->cancelByDoctorAllDoctorPendingAppointmentsEmailsInDateRange($unavailabilityStartDate, $unavailabilityEndDate, $makerId);
-            } else {
-                MedicalCenterUnavailability::create([
-                    'unavailability_id' => $unavailability->id,
-                    'made_by_admin_id' => $makerId,
-                ]);
+            else
                 $this->appointmentRepository->cancelByMedicalCenterAllPendingAppointmentsEmailsInDateRange($unavailabilityStartDate, $unavailabilityEndDate);
-            }
         });
 
         if ($dto->type == UnavailabilityTypeEnum::DOCTOR)

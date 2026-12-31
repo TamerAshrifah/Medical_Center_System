@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\WorkScheduleTypeEnum;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -10,9 +9,14 @@ return new class extends Migration {
     {
         Schema::create('work_schedules', function (Blueprint $table) {
             $table->id();
+
+            // Polymorphic owner: doctor or admin (medical-center administrator).
+            $table->string('maker_type');
+            $table->unsignedBigInteger('maker_id');
+            $table->index(['maker_type', 'maker_id']);
+
             $table->date('effective_from_date');
             $table->date('effective_to_date')->nullable();
-            $table->enum('type', array_column(WorkScheduleTypeEnum::cases(), 'value'));
             $table->timestamps();
         });
     }

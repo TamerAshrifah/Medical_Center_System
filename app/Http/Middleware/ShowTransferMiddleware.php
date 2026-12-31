@@ -20,6 +20,10 @@ class ShowTransferMiddleware
     {
         $transfer = Transfer::findOrFail($request->route('id'));
         $user = Auth::user();
+        // registered users who are neither patients nor staff have no transfers to see
+        if (!$user->role)
+            return error_response('Unauthorized');
+
         if (
             $user->role == UserRoleEnum::PATIENT &&
             $user->patient->id != $transfer->patient_id

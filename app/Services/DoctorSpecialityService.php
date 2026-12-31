@@ -59,7 +59,7 @@ class DoctorSpecialityService extends Service
     public function update(int $id, DoctorSpecialityDTOUpdate $dto): Response
     {
         if (!$this->doctorSpecialityRepository->update($dto, $id))
-            return fail('Failed to delete the speciality, please try again', 200);
+            return fail('Failed to update the speciality, please try again', 500);
 
         return ok('Your speciality updated successfully');
     }

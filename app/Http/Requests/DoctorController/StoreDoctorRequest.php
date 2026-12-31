@@ -26,7 +26,7 @@ class StoreDoctorRequest extends FormRequest
         return [
             'user_id' => ['required', 'integer', Rule::exists('users', 'id')->whereNull('deleted_at'), 'unique:doctors,user_id'],
             'room_id' => ['required', 'integer', 'exists:rooms,id', 'unique:doctors,room_id'],
-            'appointment_duration' => ['required', 'integer', 'min:1'],
+            'appointment_duration' => ['required', 'integer', 'min:1', 'max:1440'],
         ];
     }
 }

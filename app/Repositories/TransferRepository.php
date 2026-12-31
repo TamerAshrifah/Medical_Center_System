@@ -22,6 +22,7 @@ class TransferRepository extends Repository implements TransferRepositoryInterfa
                 });
             })
             ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->get();
     }
 
@@ -38,6 +39,7 @@ class TransferRepository extends Repository implements TransferRepositoryInterfa
                 });
             })
             ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->paginate($perPage);
     }
     public function paginateReceivedTransfers(int $perPage, bool $withAttended, int $doctorId)
@@ -54,6 +56,7 @@ class TransferRepository extends Repository implements TransferRepositoryInterfa
                 });
             })
             ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->paginate($perPage);
     }
     public function paginateReferredTransfers(int $perPage, bool $withAttended, int $doctorId)
@@ -70,6 +73,7 @@ class TransferRepository extends Repository implements TransferRepositoryInterfa
                 });
             })
             ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->paginate($perPage);
     }
 

@@ -25,6 +25,7 @@ class SpecialityRepository extends Repository implements SpecialityRepositoryInt
         return Speciality::query()
             ->with($this->getIncludedEntities($withAdderAdmin, $withDoctors))
             ->orderBy('created_at', 'desc')
+            ->orderByDesc('id')
             ->paginate($perPage);
     }
 

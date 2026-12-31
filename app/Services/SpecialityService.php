@@ -21,7 +21,7 @@ class SpecialityService extends Service
     }
 
     private function fillIncludedEntities(
-        UserRoleEnum $role,
+        ?UserRoleEnum $role,
         bool &$withAdderAdmin,
         bool &$withDoctors,
     ): void {
@@ -37,7 +37,7 @@ class SpecialityService extends Service
                 break;
         }
     }
-    public function paginate(UserRoleEnum $userRole): Response
+    public function paginate(?UserRoleEnum $userRole): Response
     {
         $isWithAdderAdmin = $isWithDoctors = false;
         $this->fillIncludedEntities($userRole, $isWithAdderAdmin, $isWithDoctors);
@@ -50,7 +50,7 @@ class SpecialityService extends Service
     {
         return ok('Speciality added successfully', Speciality::create($dto->toArray()), 201);
     }
-    public function show(int $id, UserRoleEnum $userRole): Response
+    public function show(int $id, ?UserRoleEnum $userRole): Response
     {
         $isWithAdderAdmin = $isWithDoctors = false;
         $this->fillIncludedEntities($userRole, $isWithAdderAdmin, $isWithDoctors);

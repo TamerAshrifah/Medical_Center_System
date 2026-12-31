@@ -45,6 +45,8 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mime\Exception\RfcComplianceException;
@@ -155,37 +157,50 @@ return Application::configure(basePath: dirname(__DIR__))
         });
 
         $exceptions->render(function (UniqueConstraintViolationException $e, $request) {
-            if (str_contains($e->errorInfo[2], 'appointments_booking_key_unique'))
+            // MySQL names the index, SQLite names the column
+            if (preg_match('/appointments_booking_key_unique|appointments\.booking_key/', $e->errorInfo[2] ?? ''))
                 return error_response(
                     'Sorry, this appointment time was already booked, please try booking at another time',
                     409,
                 );
 
-            throw $e;
+            // null: on to the next handler (rethrowing here would leave the exception unhandled)
+            return null;
         });
 
         $exceptions->render(function (QueryException $e, $request) {
             $driverErrorCode = $e->errorInfo[1] ?? null;
-            if ($driverErrorCode == 1451)
+            $referencedRowDeleted = $driverErrorCode == 1451 // MySQL
+                || ($request->isMethod('delete') && str_contains($e->getMessage(), 'FOREIGN KEY constraint failed')); // SQLite
+            if ($referencedRowDeleted)
                 return error_response(
                     'It cannot be deleted because it\'s referenced by existing entities',
                     409,
                 );
 
-            throw $e;
+            return null;
         });
 
         $exceptions->render(function (ValidationException $e, $request) {
             return error_response('Invalid input', 422, ['errors' => $e->errors()]);
         });
 
+        // HTTP errors keep their status (e.g. 403, 413) instead of turning into a 500 below
+        $exceptions->render(function (HttpExceptionInterface $e, $request) {
+            return error_response(
+                $e->getMessage() ?: (Response::$statusTexts[$e->getStatusCode()] ?? 'Error'),
+                $e->getStatusCode(),
+            );
+        });
+
         $exceptions->render(function (\Throwable $e, $request) {
-            ExceptionLog::create([
+            // still answer with JSON when the error log itself can't be written
+            rescue(fn() => ExceptionLog::create([
                 'error_message' => $e->getMessage(),
                 'file' => $e->getFile(),
                 'line' => $e->getLine(),
                 'track' => $e->getTraceAsString(),
-            ]);
+            ]), report: false);
 
             return error_response(
                 'Unexpected error occurred, please contact the administrator',

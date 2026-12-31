@@ -2,9 +2,6 @@
 
 namespace App\Http\Resources\WorkSchedule;
 
-use App\Enums\WorkScheduleTypeEnum;
-use App\Http\Resources\DoctorWorkSchedule\DoctorWorkScheduleToOwnerResource;
-use App\Http\Resources\MedicalCenterWorkSchedule\MedicalCenterWorkScheduleToDoctorResource;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -22,7 +19,6 @@ class WorkScheduleToDoctorResource extends JsonResource
             'effective_from_date' => $this->effective_from_date->format('Y-m-d'),
             'effective_to_date' => $this->effective_to_date ?
                 $this->effective_to_date->format('Y-m-d') : null,
-            'medical_center_work_schedule' => $this->medicalCenterWorkSchedule,
         ];
     }
 }

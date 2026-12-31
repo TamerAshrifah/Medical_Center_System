@@ -34,12 +34,12 @@ class AppointmentService extends Service
         $records = $this->appointmentRepository->paginate($status, $withExpired, $this->perPage);
         return ok($this->paginationMessage($records), $records->items());
     }
-    public function paginateDoctorAppointments(?AppointmentStatusEnum $status, bool $withExpired = false, int $doctorId): Response
+    public function paginateDoctorAppointments(?AppointmentStatusEnum $status, bool $withExpired, int $doctorId): Response
     {
         $records = $this->appointmentRepository->paginateDoctorAppointments($status, $withExpired, $this->perPage, $doctorId);
         return ok($this->paginationMessage($records), $records->items());
     }
-    public function paginatePatientAppointments(?AppointmentStatusEnum $status, bool $withExpired = false, int $patientId): Response
+    public function paginatePatientAppointments(?AppointmentStatusEnum $status, bool $withExpired, int $patientId): Response
     {
         $records = $this->appointmentRepository->paginatePatientAppointments($status, $withExpired, $this->perPage, $patientId);
         return ok($this->paginationMessage($records), $records->items());
@@ -92,6 +92,9 @@ class AppointmentService extends Service
     }
     public function cancel(int $id): Response
     {
+        if ($refusal = $this->refuseUnlessStatusIs($id, [AppointmentStatusEnum::PENDING], 'Only pending appointments can be cancelled'))
+            return $refusal;
+
         $didCancelled = $this->appointmentRepository->updateAppointmentStatus(AppointmentStatusEnum::CANCELLED, $id);
 
         return !$didCancelled
@@ -100,6 +103,9 @@ class AppointmentService extends Service
     }
     public function makeAppointmentMissed(int $id): Response
     {
+        if ($refusal = $this->refuseUnlessStatusIs($id, [AppointmentStatusEnum::PENDING], 'Only pending appointments can be made missed'))
+            return $refusal;
+
         $didSucceed = $this->appointmentRepository->updateAppointmentStatus(AppointmentStatusEnum::MISSED, $id);
 
         return !$didSucceed
@@ -113,6 +119,16 @@ class AppointmentService extends Service
             Appointment::where('id', $dto->appointment_id)->whereHas('visit')->exists()
         )
             return ok('This appointment was already made attended');
+
+        // a missed one can still be attended (the patient came late), a cancelled one can't
+        if (
+            $refusal = $this->refuseUnlessStatusIs(
+                $dto->appointment_id,
+                [AppointmentStatusEnum::PENDING, AppointmentStatusEnum::MISSED],
+                'Cancelled appointments can\'t be made attended'
+            )
+        )
+            return $refusal;
 
 
         DB::transaction(function () use ($dto) {
@@ -156,10 +172,12 @@ class AppointmentService extends Service
             return fail('Sorry, doctor is not available on the specified day', 200);
 
         $appointment_duration = Doctor::where('id', $doctorId)->valueOrFail('appointment_duration');
-        $dayTime = $dayWorkTime->start_time->copy();
+        // only the times of day matter, on the requested date
+        $dayTime = Carbon::parse($dateOfDay . ' ' . $dayWorkTime->start_time->format('H:i'));
+        $endTime = Carbon::parse($dateOfDay . ' ' . $dayWorkTime->end_time->format('H:i'));
         $availableTimes = [];
 
-        while ($dayTime->copy()->addMinutes($appointment_duration)->lessThanOrEqualTo($dayWorkTime->end_time)) {
+        while ($dayTime->copy()->addMinutes($appointment_duration)->lessThanOrEqualTo($endTime)) {
             $availableTimes[] = $dayTime->format('H:i');
             $dayTime = $dayTime->addMinutes($appointment_duration);
         }
@@ -180,4 +198,13 @@ class AppointmentService extends Service
         return ok(null, $availableTimes);
     }
 
+    /**
+     * The 409 response when the appointment isn't in one of the statuses the change starts from.
+     */
+    private function refuseUnlessStatusIs(int $id, array $statuses, string $message): ?Response
+    {
+        return in_array(Appointment::findOrFail($id, ['id', 'status'])->status, $statuses, true)
+            ? null
+            : fail($message, 409);
+    }
 }

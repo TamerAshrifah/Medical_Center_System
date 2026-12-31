@@ -38,6 +38,7 @@ class PatientController extends Controller
             UserRoleEnum::ADMIN->value => PatientToAdminResource::class,
             UserRoleEnum::DOCTOR->value => PatientToDoctorResource::class,
             UserRoleEnum::PATIENT->value => PatientToItselfResource::class,
+            'default' => PatientToItselfResource::class,
         ], $recordOrCollection, $isCollection);
     }
     /**

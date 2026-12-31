@@ -26,7 +26,7 @@ class DoctorService extends Service
         parent::__construct();
     }
 
-    private function fillIncludedEntities(bool &$withRoom, bool &$withAdderAdmin, UserRoleEnum $currentUserRole): void
+    private function fillIncludedEntities(bool &$withRoom, bool &$withAdderAdmin, ?UserRoleEnum $currentUserRole): void
     {
         switch ($currentUserRole) {
             case UserRoleEnum::ADMIN:
@@ -41,7 +41,7 @@ class DoctorService extends Service
                 break;
         }
     }
-    public function paginate(bool $withUnactive = false, UserRoleEnum $currentUserRole): Response
+    public function paginate(bool $withUnactive, ?UserRoleEnum $currentUserRole): Response
     {
         $isWithRoom = $isWithAdderAdmin = false;
         $this->fillIncludedEntities($isWithRoom, $isWithAdderAdmin, $currentUserRole);
@@ -64,7 +64,7 @@ class DoctorService extends Service
 
         return ok('Doctor added successfully', $addedDoctor, 201);
     }
-    public function show(int $id, UserRoleEnum $currentUserRole): Response
+    public function show(int $id, ?UserRoleEnum $currentUserRole): Response
     {
         $isWithRoom = $isWithAdderAdmin = false;
         $this->fillIncludedEntities($isWithRoom, $isWithAdderAdmin, $currentUserRole);
@@ -118,12 +118,13 @@ class DoctorService extends Service
 
     public function deactivate(int $id): Response
     {
-        return Doctor::where('id', $id)->update([
-            'is_active' => false,
-            'room_id' => null,
-        ]) > 0 ?
-            ok('Doctor deactivated successfully') :
-            fail('Failed to deactivate the doctor, please try again', 500);
+        $doctor = Doctor::findOrFail($id);
+        // revoking the tokens signs the doctor out right away
+        DB::transaction(function () use ($doctor) {
+            $doctor->update(['is_active' => false, 'room_id' => null]);
+            $doctor->user?->tokens()->delete();
+        });
+        return ok('Doctor deactivated successfully');
     }
     public function activate(int $id, $roomId): Response
     {
@@ -131,12 +132,8 @@ class DoctorService extends Service
         if ($occupant && $occupant->id != $id)
             return fail('Sorry, the room is already occupied by another doctor, please select another room', 409);
 
-        return Doctor::where('id', $id)->update([
-            'is_active' => true,
-            'room_id' => $roomId,
-        ]) > 0 ?
-            ok('Doctor activated successfully') :
-            fail('Failed to activate the doctor, please try again', 500);
+        Doctor::findOrFail($id)->update(['is_active' => true, 'room_id' => $roomId]);
+        return ok('Doctor activated successfully');
     }
 
 }

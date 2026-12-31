@@ -39,6 +39,7 @@ class SpecialityController extends Controller
             UserRoleEnum::ADMIN->value => SpecialityToAdminResource::class,
             UserRoleEnum::PATIENT->value => SpecialityToPatientResource::class,
             UserRoleEnum::DOCTOR->value => SpecialityToDoctorResource::class,
+            'default' => SpecialityToPatientResource::class,
         ], $recordOrCollection, $isCollection);
     }
     /**

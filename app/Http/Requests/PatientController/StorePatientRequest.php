@@ -26,8 +26,8 @@ class StorePatientRequest extends FormRequest
         return [
             'user_id' => ['required', 'integer', Rule::exists('users', 'id')->whereNull('deleted_at'), 'unique:patients,user_id'],
             'blood_type_id' => ['required', 'integer', 'exists:blood_types,id'],
-            'allergies' => ['nullable', 'string'],
-            'chronic_diseases' => ['nullable', 'string'],
+            'allergies' => ['nullable', 'string', 'max:255'],
+            'chronic_diseases' => ['nullable', 'string', 'max:255'],
         ];
     }
 }

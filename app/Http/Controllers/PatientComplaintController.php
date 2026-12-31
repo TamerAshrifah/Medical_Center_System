@@ -89,7 +89,7 @@ class PatientComplaintController extends Controller
      *
      * ###For: Web, Mobile(Patient)
      * Only admins and patients are allowed to use this API
-     * @urlParam id integer required The ID number of medical access record to be shown
+     * @urlParam id integer required The ID number of the complaint to be shown
      */
     public function show(int $id)
     {

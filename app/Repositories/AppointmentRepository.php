@@ -9,7 +9,7 @@ use Carbon\Carbon;
 
 class AppointmentRepository extends Repository implements AppointmentRepositoryInterface
 {
-    public function paginate(AppointmentStatusEnum $status = null, bool $withExpired = false, int $perPage = 10)
+    public function paginate(?AppointmentStatusEnum $status = null, bool $withExpired = false, int $perPage = 10)
     {
         return Appointment::query()
             ->with([
@@ -19,9 +19,10 @@ class AppointmentRepository extends Repository implements AppointmentRepositoryI
             ->when($status, fn($q) => $q->where('status', $status->value))
             ->when(!$withExpired, fn($q) => $q->where('datetime', '>=', Carbon::today()))
             ->orderBy('created_at', 'desc')
+            ->orderByDesc('id')
             ->paginate($perPage);
     }
-    public function paginatePatientAppointments(AppointmentStatusEnum $status = null, bool $withExpired = false, int $perPage = 10, int $patientId)
+    public function paginatePatientAppointments(?AppointmentStatusEnum $status, bool $withExpired, int $perPage, int $patientId)
     {
         return Appointment::query()
             ->with(with_user('doctor'))
@@ -29,9 +30,10 @@ class AppointmentRepository extends Repository implements AppointmentRepositoryI
             ->when($status, fn($q) => $q->where('status', $status->value))
             ->when(!$withExpired, fn($q) => $q->where('datetime', '>=', Carbon::today()))
             ->orderBy('created_at', 'desc')
+            ->orderByDesc('id')
             ->paginate($perPage);
     }
-    public function paginateDoctorAppointments(AppointmentStatusEnum $status = null, bool $withExpired = false, int $perPage = 10, int $doctorId)
+    public function paginateDoctorAppointments(?AppointmentStatusEnum $status, bool $withExpired, int $perPage, int $doctorId)
     {
         return Appointment::query()
             ->with(with_user('patient'))
@@ -39,9 +41,10 @@ class AppointmentRepository extends Repository implements AppointmentRepositoryI
             ->when($status, fn($q) => $q->where('status', $status->value))
             ->when(!$withExpired, fn($q) => $q->where('datetime', '>=', Carbon::today()))
             ->orderBy('created_at', 'desc')
+            ->orderByDesc('id')
             ->paginate($perPage);
     }
-    public function find($failIfNotExists = true, bool $withPatient, bool $withDoctor, int $id): Appointment|null
+    public function find($failIfNotExists, bool $withPatient, bool $withDoctor, int $id): Appointment|null
     {
         $entities = [];
         if ($withPatient)
@@ -77,6 +80,7 @@ class AppointmentRepository extends Repository implements AppointmentRepositoryI
             ->whereNotIn('status', [
                 AppointmentStatusEnum::CANCELLED->value,
                 AppointmentStatusEnum::CANCELLED_BY_DOCTOR->value,
+                AppointmentStatusEnum::CANCELLED_BY_MEDICAL_CENTER->value,
             ])
             ->get('datetime');
     }

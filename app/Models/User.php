@@ -61,5 +61,12 @@ class User extends Authenticatable
         return $user;
     }
 
-
+    /**
+     * A deactivated doctor or admin can't log in (and their tokens are revoked on deactivation).
+     */
+    public function isDeactivated(): bool
+    {
+        return ($this->role === UserRoleEnum::ADMIN && !$this->admin?->is_active)
+            || ($this->role === UserRoleEnum::DOCTOR && !$this->doctor?->is_active);
+    }
 }

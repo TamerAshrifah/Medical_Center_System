@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration {
@@ -18,6 +19,10 @@ return new class extends Migration {
 
     public function down(): void
     {
+        // the table references itself, which SQLite checks while dropping it
+        if (Schema::hasTable('admins'))
+            DB::table('admins')->update(['added_by_admin_id' => null]);
+
         Schema::dropIfExists('admins');
     }
 };
