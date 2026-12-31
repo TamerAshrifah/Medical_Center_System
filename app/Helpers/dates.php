@@ -22,7 +22,8 @@ if (!function_exists('is_valid_date')) {
      */
     function is_valid_date(mixed $value, string $format = 'Y-m-d'): bool
     {
-        return DateTime::createFromFormat($format, $value) !== false;
+        // request input can be an array or a number: that's invalid, not a TypeError
+        return is_string($value) && DateTime::createFromFormat($format, $value) !== false;
     }
 }
 
@@ -34,6 +35,7 @@ if (!function_exists('is_valid_time')) {
      */
     function is_valid_time(mixed $value, string $format = 'H:i'): bool
     {
-        return DateTime::createFromFormat($format, $value) !== false;
+        // request input can be an array or a number: that's invalid, not a TypeError
+        return is_string($value) && DateTime::createFromFormat($format, $value) !== false;
     }
 }

@@ -39,6 +39,8 @@ class RoomController extends Controller
             UserRoleEnum::ADMIN->value => RoomToAdminResource::class,
             UserRoleEnum::DOCTOR->value => RoomToDoctorResource::class,
             UserRoleEnum::PATIENT->value => RoomToPatientResource::class,
+            // users who haven't completed their registration see what patients see
+            'default' => RoomToPatientResource::class,
         ], $recordOrCollection, $isCollection);
     }
     /**
@@ -50,7 +52,7 @@ class RoomController extends Controller
     public function store(StoreRoomRequest $request): JsonResponse
     {
         $roomData = array_merge($request->validated(), [
-            'last_update_by_admin_id' => Auth::id(),
+            'last_update_by_admin_id' => Auth::user()->admin->id,
         ]);
         $response = $this->roomService->add(RoomDTO::fromRequest($roomData));
 

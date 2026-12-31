@@ -2,11 +2,9 @@
 
 namespace Database\Seeders;
 
-use App\Enums\WorkScheduleTypeEnum;
+use App\Models\Admin;
 use App\Models\DayWorkTime;
-use App\Models\DoctorWorkSchedule;
-use App\Models\MedicalCenterWorkSchedule;
-use App\Models\WorkSchedule;
+use App\Models\Doctor;
 use Carbon\Carbon;
 use Illuminate\Database\Seeder;
 
@@ -17,9 +15,8 @@ class WorkScheduleSeeder extends Seeder
      */
     public function run(): void
     {
-        $medicalCenterWorkSchedule = WorkSchedule::create([
+        $medicalCenterWorkSchedule = Admin::findOrFail(1)->workSchedules()->create([
             'effective_from_date' => Carbon::today()->addDay()->format('Y-m-d'),
-            'type' => WorkScheduleTypeEnum::MEDICAL_CENTER->value,
         ]);
 
         $j = 3;
@@ -42,15 +39,10 @@ class WorkScheduleSeeder extends Seeder
             'start_time' => '08:00',
             'end_time' => '23:00',
         ]);
-        MedicalCenterWorkSchedule::create([
-            'work_schedule_id' => $medicalCenterWorkSchedule->id,
-            'made_by_admin_id' => 1,
-        ]);
 
         for ($i = 1; $i <= 11; $i++) {
-            $doctorWorkSchedule = WorkSchedule::create([
+            $doctorWorkSchedule = Doctor::findOrFail($i)->workSchedules()->create([
                 'effective_from_date' => Carbon::today()->addDays($i + 1)->format('Y-m-d'),
-                'type' => WorkScheduleTypeEnum::DOCTOR->value,
             ]);
             $k = 3;
             for ($j = 0; $j < 2; $j++)
@@ -71,11 +63,6 @@ class WorkScheduleSeeder extends Seeder
                 'work_schedule_id' => $doctorWorkSchedule->id,
                 'start_time' => '09:00',
                 'end_time' => '22:00',
-            ]);
-
-            DoctorWorkSchedule::create([
-                'doctor_id' => $i,
-                'work_schedule_id' => $doctorWorkSchedule->id,
             ]);
         }
     }

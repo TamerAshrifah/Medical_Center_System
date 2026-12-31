@@ -4,13 +4,11 @@ namespace App\Http\Controllers;
 
 use App\DTOs\Unavailability\UnavailabilityDTO;
 use App\Enums\UnavailabilityReasonTypeEnum;
-use App\Enums\UnavailabilityTypeEnum;
 use App\Enums\UserRoleEnum;
 use App\Http\Requests\UnavailabilityController\StoreUnavailabilityRequest;
 use App\Http\Resources\Unavailability\UnavailabilityToAdminResource;
 use App\Http\Resources\Unavailability\UnavailabilityToDoctorResource;
 use App\Services\UnavailabilityService;
-use Illuminate\Support\Facades\Auth;
 use App\Traits\RespondsWithRoleResource;
 
 /**
@@ -52,15 +50,13 @@ class UnavailabilityController extends Controller
      * Medical Center, then the app assigns the ID of the admin (The admin_id not the user_id of the admin!!), 
      * and for if the admin is creating an unavailability for a doctor, then the app assigns the ID of that doctor 
      * (The doctor_id not the user_id of the doctor!!).
+     * @bodyParam type string Needed only when the admin's id is also a doctor's id (otherwise it is refused with 422):
+     * medical_center or doctor. Example: medical_center
      */
     public function store(StoreUnavailabilityRequest $request, int $maker_id)
     {
-        $user = Auth::user();
-
         $validatedData = array_merge($request->validated(), [
-            'type' => ($user->role == UserRoleEnum::ADMIN && $user->admin->id == $maker_id) ?
-                UnavailabilityTypeEnum::MEDICAL_CENTER :
-                UnavailabilityTypeEnum::DOCTOR,
+            'type' => $request->unavailabilityType(),
         ]);
 
         $cases = UnavailabilityReasonTypeEnum::cases();

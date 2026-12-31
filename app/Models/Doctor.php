@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Traits\IsMaker;
 use Illuminate\Database\Eloquent\Model;
 use App\Traits\HasStandardTimestamps;
 use App\Traits\HasActiveState;
@@ -9,7 +10,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Doctor extends Model
 {
-    use HasStandardTimestamps, HasActiveState, SoftDeletes;
+    use HasStandardTimestamps, HasActiveState, SoftDeletes, IsMaker;
 
     protected $guarded = [
         'id',
@@ -49,14 +50,6 @@ class Doctor extends Model
     public function appointments()
     {
         return $this->hasMany(Appointment::class, 'doctor_id');
-    }
-    public function unavailabilities()
-    {
-        return $this->hasMany(DoctorUnavailability::class, 'doctor_id');
-    }
-    public function doctorWorkSchedules()
-    {
-        return $this->hasMany(DoctorWorkSchedule::class, 'doctor_id');
     }
 
     public function accessedMedicalRecords()

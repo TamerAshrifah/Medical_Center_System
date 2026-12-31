@@ -6,10 +6,11 @@ use App\Enums\UnavailabilityReasonTypeEnum;
 use App\Enums\UnavailabilityTypeEnum;
 use Illuminate\Database\Eloquent\Model;
 use App\Traits\HasStandardTimestamps;
+use App\Traits\HasMaker;
 
 class Unavailability extends Model
 {
-    use HasStandardTimestamps;
+    use HasStandardTimestamps, HasMaker;
 
     protected $guarded = [
         "id",
@@ -19,18 +20,13 @@ class Unavailability extends Model
         return [
             'from_date' => 'datetime:Y-m-d',
             'to_date' => 'datetime:Y-m-d',
-            'type' => UnavailabilityTypeEnum::class,
             'reason_type' => UnavailabilityReasonTypeEnum::class,
         ];
     }
 
-    public function doctorUnavailability()
+    protected function typeEnum(): string
     {
-        return $this->hasOne(DoctorUnavailability::class, 'unavailability_id');
-    }
-    public function medicalCenterUnavailability()
-    {
-        return $this->hasOne(MedicalCenterUnavailability::class, 'unavailability_id');
+        return UnavailabilityTypeEnum::class;
     }
 
 }

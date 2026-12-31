@@ -3,7 +3,7 @@
 namespace App\Traits;
 
 use App\Enums\UserRoleEnum;
-use App\GeneralClasses\Response;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -44,7 +44,7 @@ trait ChecksOwnership
         UserRoleEnum $role,
         string $param,
         string|array $message
-    ): ?Response {
+    ): ?JsonResponse {
         return (Auth::user()->role == $role && $request->route($param) != $this->ownProfileId($role))
             ? error_response($message)
             : null;
@@ -55,7 +55,7 @@ trait ChecksOwnership
      *
      * @param string|array $message the error message, exactly as error_response() expects it
      */
-    protected function denyIfNotOwner(UserRoleEnum $role, mixed $ownerId, string|array $message): ?Response
+    protected function denyIfNotOwner(UserRoleEnum $role, mixed $ownerId, string|array $message): ?JsonResponse
     {
         return ($ownerId != $this->ownProfileId($role))
             ? error_response($message)

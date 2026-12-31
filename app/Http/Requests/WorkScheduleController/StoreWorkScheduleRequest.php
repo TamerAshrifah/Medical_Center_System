@@ -3,7 +3,6 @@
 namespace App\Http\Requests\WorkScheduleController;
 
 use App\Enums\UserRoleEnum;
-use App\Enums\WorkScheduleTypeEnum;
 use App\Models\Appointment;
 use App\Models\WorkSchedule;
 use App\Repositories\Interfaces\SchedulingRepositoryInterface;
@@ -62,7 +61,7 @@ class StoreWorkScheduleRequest extends FormRequest
         }
 
         $lastWorkSchedule = $user->role === UserRoleEnum::ADMIN ?
-            WorkSchedule::where('type', WorkScheduleTypeEnum::MEDICAL_CENTER->value)
+            WorkSchedule::query()->forMedicalCenter()
                 ->whereNull('effective_to_date')
                 ->first() :
             $schedulingRepository->findLastDoctorWorkSchedule(false, $user->doctor->id);
@@ -80,10 +79,9 @@ class StoreWorkScheduleRequest extends FormRequest
                 }
         }
 
-        $days = $this->input('days', []);
-        foreach ($days as $index => $day) {
+        foreach ($this->daysInput() as $index => $day) {
             // The next 6 lines are Defensive Checks
-            if (!isset($day['start_time']) || !isset($day['end_time']))
+            if (!is_string($day['start_time'] ?? null) || !is_string($day['end_time'] ?? null))
                 continue;
             $startTime = \DateTime::createFromFormat('H:i', $day['start_time']);
             $endTime = \DateTime::createFromFormat('H:i', $day['end_time']);
@@ -97,50 +95,47 @@ class StoreWorkScheduleRequest extends FormRequest
     }
     private function handleAdminValidation(Validator $validator, SchedulingRepositoryInterface $schedulingRepository): void
     {
-        if ($this->has(['effective_from_date']) && is_valid_date($this->input('effective_from_date'))) {
-            $dbDates = $schedulingRepository->getDoctorsNotExpiredWorkSchedulesContainOrAfterDate(
-                date_ymd($this->input('effective_from_date'))
-            );
+        if (!$this->has('effective_from_date') || !is_valid_date($this->input('effective_from_date')))
+            return;
 
-            $days = $this->input('days', []);
-            foreach ($days as $index => $day) {
-                if (!isset($day['start_time']) || !isset($day['end_time']) || !isset($day['weekday_id']))
-                    continue;
-                if (
-                    !is_valid_time($day['start_time']) ||
-                    !is_valid_time($day['end_time']) ||
-                    !is_int($day['weekday_id'])
-                )
-                    continue;
+        // per weekday: the earliest start and latest end among the doctors' current and coming schedules
+        $doctorsDays = $schedulingRepository->getDoctorsNotExpiredWorkSchedulesContainOrAfterDate(
+            date_ymd($this->input('effective_from_date'))
+        )->keyBy('weekday_id');
 
-                $dayInDB = null;
-                foreach ($dbDates as $d)
-                    if ($d->weekday_id == $day['weekday_id']) {
-                        $dayInDB = $d;
-                        break;
-                    }
-                if (!$dayInDB)
-                    continue;
+        foreach ($this->daysInput() as $index => $day) {
+            // form-data sends numbers as strings, so check the value rather than the PHP type
+            if (
+                !isset($day['start_time'], $day['end_time'], $day['weekday_id']) ||
+                !is_valid_time($day['start_time']) ||
+                !is_valid_time($day['end_time']) ||
+                filter_var($day['weekday_id'], FILTER_VALIDATE_INT) === false
+            )
+                continue;
 
-                $addedStartTime = Carbon::parse($day['start_time']);
-                $dbStartTime = $dayInDB->start_time;
-                $addedEndTime = Carbon::parse($day['end_time']);
-                $dbEndTime = $dayInDB->end_time;
+            $doctorsDay = $doctorsDays->get((int) $day['weekday_id']);
+            if (!$doctorsDay)
+                continue;
 
-                if ($addedStartTime > $dbStartTime)
-                    $validator->errors()->add("days.$index.start_time", 'The start time of this day must be before or '
-                        . "equal to $dbStartTime because there is a doctor works at this time");
-                if ($addedEndTime > $dbEndTime)
-                    $validator->errors()->add("days.$index.end_time", 'The end time of this day must be after or '
-                        . "equal to $dbEndTime because there is a doctor works at this time");
-            }
+            // compare as "H:i" strings: the center must cover the doctors' hours
+            $doctorsStart = Carbon::parse($doctorsDay->start_time)->format('H:i');
+            $doctorsEnd = Carbon::parse($doctorsDay->end_time)->format('H:i');
+
+            if (Carbon::parse($day['start_time'])->format('H:i') > $doctorsStart)
+                $validator->errors()->add("days.$index.start_time", 'The start time of this day must be before or '
+                    . "equal to $doctorsStart because there is a doctor works at this time");
+            if (Carbon::parse($day['end_time'])->format('H:i') < $doctorsEnd)
+                $validator->errors()->add("days.$index.end_time", 'The end time of this day must be after or '
+                    . "equal to $doctorsEnd because there is a doctor works at this time");
         }
     }
     private function handleDoctorValidation(Validator $validator, SchedulingRepositoryInterface $schedulingRepository): void
     {
-        $oldestActiveCenterWorkSchedule = $schedulingRepository->findOldestMedicalCenterWorkSchedule();
-        if (!$oldestActiveCenterWorkSchedule)
+        $oldestActiveCenterWorkSchedule = $schedulingRepository->findOldestMedicalCenterWorkSchedule(true, false);
+        if (!$oldestActiveCenterWorkSchedule) {
+            $validator->errors()->add('effective_from_date', 'The medical center has no active work schedule yet');
             return;
+        }
         if (!$this->has('effective_from_date'))
             return;
         if (!is_valid_date($this->input('effective_from_date')))
@@ -156,8 +151,13 @@ class StoreWorkScheduleRequest extends FormRequest
                 "The effective from date must start after or on the oldest active schedule date ($oldestActiveCenterWorkSchedule)"
             );
         }
+    }
+    /** The days sent, skipping anything that isn't a day (the rules report it). */
+    private function daysInput(): array
+    {
+        $days = $this->input('days', []);
 
-
+        return is_array($days) ? array_filter($days, 'is_array') : [];
     }
     public function withValidator(Validator $validator): void
     {

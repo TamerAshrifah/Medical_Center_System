@@ -11,6 +11,7 @@ use App\DTOs\User\UserDTO;
 use App\Repositories\Interfaces\UserRepositoryInterface;
 use DB;
 use Illuminate\Support\Facades\Auth;
+use Laravel\Sanctum\PersonalAccessToken;
 use Illuminate\Support\Facades\Hash;
 
 class AuthService extends Service
@@ -103,15 +104,24 @@ class AuthService extends Service
                     if (User::where('email', $data['email'])->update(['password' => Hash::make($data['new_password'])]) <= 0)
                         throw new \LogicException('Failed to reset user password, please try again');
 
-                    if (DB::transaction(fn() => User::where('email', $data['email'])->firstOrFail()->tokens()->delete()) <= 0)
-                        throw new \LogicException('Failed to delete user tokens, please try again');
-
                     $user = User::where('email', $data['email'])->firstOrFail();
+                    // sign out everywhere (there may be no tokens at all, e.g. after a logout)
+                    $user->tokens()->delete();
+
+                    if ($user->isDeactivated())
+                        return fail('Your password was updated, but your account is unactive, call the super admin', 403);
+
                     $message = $user->role == null ?
                         'Your password was updated successfully, now please complete your registration by filling the required patient data' :
                         'Your password was updated successfully, you are now logged in';
 
-                    return ok($message, $user->createToken('auth_token')->plainTextToken);
+                    if ($user->role)
+                        $user->load($user->role->value . ':id,user_id');
+
+                    return ok($message, [
+                        'token' => $user->createToken('auth_token')->plainTextToken,
+                        'user' => $user,
+                    ]);
                 }
             );
         } catch (\LogicException $e) {
@@ -121,8 +131,11 @@ class AuthService extends Service
     }
     public function logout(): Response
     {
-        return (User::findOrFail(Auth::id())->currentAccessToken()->delete() <= 0) ?
-            fail('Failed to logout user', 500) :
-            ok('User logged-out successfully');
+        // the token this request was made with (a freshly loaded User doesn't carry it)
+        $token = Auth::user()->currentAccessToken();
+        if ($token instanceof PersonalAccessToken && !$token->delete())
+            return fail('Failed to logout user', 500);
+
+        return ok('User logged-out successfully');
     }
 }

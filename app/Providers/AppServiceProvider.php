@@ -2,6 +2,9 @@
 
 namespace App\Providers;
 
+use App\Models\Admin;
+use App\Models\Doctor;
+use App\Models\User;
 use App\Repositories\AdminRepository;
 use App\Repositories\AppointmentRepository;
 use App\Repositories\DoctorRepository;
@@ -33,6 +36,7 @@ use App\Repositories\UnavailabilityRepository;
 use App\Repositories\UserRepository;
 use App\Repositories\VisitRepository;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -118,6 +122,14 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Short, stable values in the polymorphic `maker_type` columns instead of class names.
+        Relation::enforceMorphMap([
+            'doctor' => Doctor::class,
+            'admin' => Admin::class,
+            'user' => User::class,
+
+        ]);
+
         Carbon::serializeUsing(function (Carbon $carbon) {
             return $carbon->setTimezone(config('app.timezone'))->toIso8601String();
         });

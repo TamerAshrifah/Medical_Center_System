@@ -24,7 +24,7 @@ class StoreRoomRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:20', 'unique:rooms,name'],
-            'monthly_rent' => ['required', 'numeric', 'min:0'],
+            'monthly_rent' => ['required', 'numeric', 'min:0', 'max:999999.99'],
         ];
     }
 }

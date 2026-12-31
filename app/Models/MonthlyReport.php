@@ -16,4 +16,12 @@ class MonthlyReport extends Model
         return $this->belongsTo(Admin::class, 'made_by_admin_id');
     }
 
+    protected function casts(): array
+    {
+        return [
+            // JSON columns: returned as arrays, not as JSON strings
+            'peak_hours' => 'array',
+            'busy_days' => 'array',
+        ];
+    }
 }

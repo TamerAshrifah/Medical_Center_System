@@ -4,13 +4,11 @@ namespace App\Services;
 
 use App\DTOs\DayWorkTime\DayWorkTimeDTO;
 use App\DTOs\WorkScheduleDTO\WorkScheduleDTO;
-use App\Enums\UserRoleEnum;
 use App\Enums\WorkScheduleTypeEnum;
 use App\GeneralClasses\Response;
+use App\Models\Admin;
 use App\Models\DayWorkTime;
-use App\Models\DoctorWorkSchedule;
-use App\Models\MedicalCenterWorkSchedule;
-use App\Models\User;
+use App\Models\Doctor;
 use App\Models\WeekDay;
 use App\Models\WorkSchedule;
 use App\Repositories\Interfaces\SchedulingRepositoryInterface;
@@ -46,92 +44,65 @@ class SchedulingService extends Service
 
         return ok($this->paginationMessage($records), $records->items());
     }
-    private function handleDoctorWorkScheduleCreation($workScheduleDTO, $dayWorkTimeDTOs, $makerId, $user)
+    /**
+     * Splits a doctor's schedule along the medical center's schedules that are in effect on or after its
+     * start date, keeping only the days and hours that fall within the center's working hours.
+     *
+     * @return array<int, array{effective_from_date: string, days: DayWorkTimeDTO[]}>
+     */
+    private function doctorScheduleSegments(WorkScheduleDTO $dto, array $dayWorkTimeDTOs): array
     {
-        $doctorScheduleSegments = [];
-        $medicalCenterWorkSchedules = $this->schedulingRepository->allMedicalCenterWorkSchedules(false, false, true);
-        foreach ($medicalCenterWorkSchedules as $medSch) {
-            // Filling start_date of the segment, if the $doctorScheduleSegments array was empty, then it is the 
-            // first segment, then it has the start_time the doctor wanted
-            $start_date = empty($doctorScheduleSegments) ?
-                date_ymd($workScheduleDTO->effective_from_date) :
-                $medSch->effective_from_date->format('Y-m-d');
+        $startDate = date_ymd($dto->effective_from_date);
+        $segments = [];
 
-            // Avoiding modifing on "array $dayWorkTimeDTOs" the doctor sent because we will need it later, we avoid
-            // modifing by switching from "Call By Reference" to "Call By Value"
-            $dayWorkTimesDTOsArray = $dayWorkTimesDTOsArrayCopy = [];
-            foreach ($dayWorkTimeDTOs as $dto) {
-                $copy = DayWorkTimeDTO::copy($dto);
-                $dayWorkTimesDTOsArray[] = $copy;
-                $dayWorkTimesDTOsArrayCopy[] = $copy;
-            }
+        foreach ($this->schedulingRepository->allMedicalCenterWorkSchedules(false, false, true) as $center) {
+            // a center schedule that ends before the doctor's one starts doesn't apply to it
+            if ($center->effective_to_date && date_ymd($center->effective_to_date) < $startDate)
+                continue;
 
-            // We won't modify $medSch->dayWorkTimes so there is no problem with "Call By Reference"
-            $medSchDayWorkTimes = $medSch->dayWorkTimes;
-            $medSchDayWorkTimesMap = [];
-            foreach ($medSchDayWorkTimes as $dayRecord)
-                $medSchDayWorkTimesMap[$dayRecord->weekday_id] = $dayRecord;
-
-            // Filter DTOs to only those weekdays present in the medical center schedule
-            $filteredDTOs = [];
-            foreach ($dayWorkTimesDTOsArrayCopy as $dayWorkTimeDTO)
-                if (isset($medSchDayWorkTimesMap[$dayWorkTimeDTO->weekday_id]))
-                    $filteredDTOs[] = $dayWorkTimeDTO;
-
-            // Replace the working array with the filtered one
-            $dayWorkTimesDTOsArray = $filteredDTOs;
-
-            foreach ($dayWorkTimesDTOsArray as $dayWorkTimeDTO) {
-                $weekdayId = $dayWorkTimeDTO->weekday_id;
-                if (!isset($medSchDayWorkTimesMap[$weekdayId]))
+            $centerDays = $center->dayWorkTimes->keyBy('weekday_id');
+            $days = [];
+            foreach ($dayWorkTimeDTOs as $dayDTO) {
+                $centerDay = $centerDays->get($dayDTO->weekday_id);
+                if (!$centerDay)
                     continue;
 
-                $medSchDay = $medSchDayWorkTimesMap[$weekdayId];
-                if (Carbon::parse($dayWorkTimeDTO->start_time) < $medSchDay->start_time)
-                    $dayWorkTimeDTO->start_time = $medSchDay->start_time;
-
-                if (Carbon::parse($dayWorkTimeDTO->end_time) > $medSchDay->end_time)
-                    $dayWorkTimeDTO->end_time = $medSchDay->end_time;
+                // "H:i" strings compare correctly as times
+                $day = DayWorkTimeDTO::copy($dayDTO);
+                $day->start_time = max(Carbon::parse($dayDTO->start_time)->format('H:i'), $centerDay->start_time->format('H:i'));
+                $day->end_time = min(Carbon::parse($dayDTO->end_time)->format('H:i'), $centerDay->end_time->format('H:i'));
+                if ($day->start_time < $day->end_time) // otherwise it's entirely outside the center's hours
+                    $days[] = $day;
             }
 
-            // This array has the final data we gonna store in database
-            $doctorScheduleSegments[] = [
-                'effective_from_date' => $start_date,
-                'dayWorkTimesDTOsArray' => $dayWorkTimesDTOsArray,
+            $segments[] = [
+                'effective_from_date' => max($startDate, date_ymd($center->effective_from_date)),
+                'days' => $days,
             ];
         }
 
-        foreach ($doctorScheduleSegments as $segment) {
+        return $segments;
+    }
+
+    private function handleDoctorWorkScheduleCreation($workScheduleDTO, array $segments, Doctor $doctor)
+    {
+        foreach ($segments as $segment) {
             $isUpdated = $this->schedulingRepository->updateLastWorkScheduleExpireDate(
                 Carbon::parse($segment['effective_from_date'])->subDay()->toDateString(),
                 $workScheduleDTO->type,
-                $makerId
+                $doctor->id
             );
             if (!$isUpdated)
                 throw new \Exception('Failed to update last work schedule, please try again');
 
-            $workSchedule = WorkSchedule::create(WorkScheduleDTO::fromRequest([
+            $workSchedule = $doctor->workSchedules()->create(WorkScheduleDTO::fromRequest([
                 'effective_from_date' => $segment['effective_from_date'],
                 'type' => $workScheduleDTO->type
             ])->toArray());
             if (!$workSchedule)
                 throw new \Exception('Failed to create work schedule, please try again');
 
-            $createdChildRecord =
-                ($workScheduleDTO->type == WorkScheduleTypeEnum::DOCTOR) ?
-                DoctorWorkSchedule::create([
-                    'doctor_id' => $makerId,
-                    'work_schedule_id' => $workSchedule->id,
-                ]) :
-                MedicalCenterWorkSchedule::create([
-                    'work_schedule_id' => $workSchedule->id,
-                    'made_by_admin_id' => $makerId,
-                ]);
-
-            if (!$createdChildRecord)
-                throw new \Exception('Failed to create work schedule, please try again');
-
-            foreach ($segment['dayWorkTimesDTOsArray'] as $dayWorkTimeDTO) {
+            foreach ($segment['days'] as $dayWorkTimeDTO) {
                 $dayWorkTimeDTO->work_schedule_id = $workSchedule->id;
                 $createdRecord = DayWorkTime::create($dayWorkTimeDTO->toArray());
                 if (!$createdRecord)
@@ -139,33 +110,18 @@ class SchedulingService extends Service
             }
         }
     }
-    private function handleCenterWorkScheduleCreation($workScheduleDTO, $dayWorkTimeDTOs, $makerId)
+    private function handleCenterWorkScheduleCreation($workScheduleDTO, $dayWorkTimeDTOs, Admin $admin)
     {
         $isUpdated = $this->schedulingRepository->updateLastWorkScheduleExpireDate(
             Carbon::parse($workScheduleDTO->effective_from_date)->subDay()->toDateString(),
             $workScheduleDTO->type,
-            $makerId
+            $admin->id
         );
         if (!$isUpdated)
             throw new \Exception('Failed to update last work schedule, please try again');
 
-        $workSchedule = WorkSchedule::create($workScheduleDTO->toArray());
+        $workSchedule = $admin->workSchedules()->create($workScheduleDTO->toArray());
         if (!$workSchedule)
-            throw new \Exception('Failed to create work schedule, please try again');
-
-        $createdRecord =
-            ($workScheduleDTO->type == WorkScheduleTypeEnum::DOCTOR) ?
-            DoctorWorkSchedule::create([
-                'doctor_id' => $makerId,
-                'work_schedule_id' => $workSchedule->id,
-            ]) :
-            MedicalCenterWorkSchedule::create([
-                'work_schedule_id' => $workSchedule->id,
-                'made_by_admin_id' => $makerId,
-            ]);
-
-
-        if (!$createdRecord)
             throw new \Exception('Failed to create work schedule, please try again');
 
         foreach ($dayWorkTimeDTOs as $dayWorkTimeDTO) {
@@ -184,17 +140,27 @@ class SchedulingService extends Service
             if (!$item instanceof DayWorkTimeDTO)
                 return fail('Back-End Error: Invalid data type in day work times array', 500);
 
-        $user = User::findOrFail($makerId);
+        // $makerId is a doctor id or an admin id (not a user id); the schedule type says which one
+        $isDoctor = $dto->type == WorkScheduleTypeEnum::DOCTOR;
+        $maker = $isDoctor ? Doctor::findOrFail($makerId) : Admin::findOrFail($makerId);
 
-        DB::transaction(function () use ($dto, $dayWorkTimeDTOs, $makerId, $user) {
-            if ($user->role == UserRoleEnum::DOCTOR)
-                $this->handleDoctorWorkScheduleCreation($dto, $dayWorkTimeDTOs, $makerId, $user);
-            else if ($user->role == UserRoleEnum::ADMIN)
-                $this->handleCenterWorkScheduleCreation($dto, $dayWorkTimeDTOs, $makerId);
+        $segments = [];
+        if ($isDoctor) {
+            $segments = $this->doctorScheduleSegments($dto, $dayWorkTimeDTOs);
+            // saving it would only replace the current schedule with an empty one
+            if (!array_filter(array_column($segments, 'days')))
+                return fail('None of the given days and times are within the medical center\'s work schedule', 422);
+        }
+
+        DB::transaction(function () use ($dto, $dayWorkTimeDTOs, $maker, $isDoctor, $segments) {
+            if ($isDoctor)
+                $this->handleDoctorWorkScheduleCreation($dto, $segments, $maker);
+            else
+                $this->handleCenterWorkScheduleCreation($dto, $dayWorkTimeDTOs, $maker);
         });
 
         return ok(
-            $user->role == UserRoleEnum::DOCTOR
+            $isDoctor
             ? 'The schedule has been successfully created. Please note that if there were any conflicts between the ' .
             'added schedule and the existing medical center schedules, it has been adjusted to align with the center\'s work schedules, ' .
             'and also the added schedule might have been split into several schedules to align. Please check your schedule list'

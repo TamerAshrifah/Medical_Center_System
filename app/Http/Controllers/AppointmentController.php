@@ -125,7 +125,7 @@ class AppointmentController extends Controller
      * @urlParam status string required Status should be null or one of [pending - cancelled - cancelled_by_doctor - cancelled_by_medical_center - missed - attended]
      * @urlParam with_expired integer required Boolean value means does the admin want all of appointments to be showen even with expired ones or only non-expired appointments?
      */
-    public function paginate(string $status = null, bool $with_expired = false)
+    public function paginate(?string $status = null, bool $with_expired = false)
     {
         $status = $this->validateStatus($status);
 
@@ -143,7 +143,7 @@ class AppointmentController extends Controller
      * @urlParam with_expired integer required Boolean value means does the admin want all of appointments to be showen even with expired ones or only non-expired appointments?
      * @urlParam doctor_id integer required min:1 The ID number of doctor to view it's appointments 
      */
-    public function paginateDoctorAppointments(string $status = null, bool $with_expired = false, int $doctor_id)
+    public function paginateDoctorAppointments(?string $status, bool $with_expired, int $doctor_id)
     {
         $status = $this->validateStatus($status);
 
@@ -161,7 +161,7 @@ class AppointmentController extends Controller
      * @urlParam with_expired integer required Boolean value means does the admin want all of appointments to be showen even with expired ones or only non-expired appointments?
      * @urlParam patient_id integer required min:1 The ID number of patient to view it's appointments 
      */
-    public function paginatePatientAppointments(string $status = null, bool $with_expired = false, int $patient_id)
+    public function paginatePatientAppointments(?string $status, bool $with_expired, int $patient_id)
     {
         $status = $this->validateStatus($status);
 
@@ -233,6 +233,5 @@ class AppointmentController extends Controller
 
         return $this->jsonResponse($response);
     }
-
 
 }

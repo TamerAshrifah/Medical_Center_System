@@ -20,7 +20,7 @@ class DoctorToDoctorResource extends JsonResource
             'user_fullname' => $this->user->first_name . ' ' . $this->user->last_name,
             'appointment_duration' => $this->appointment_duration,
             'room_id' => $this->room_id,
-            'room_name' => $this->room->name,
+            'room_name' => $this->room?->name,
         ];
 
     }

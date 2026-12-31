@@ -57,6 +57,13 @@ class TransferService extends Service
     public function makeAppointmentForTransfer(AppointmentDTO $dto, bool $changeAppointment, int $transferId): Response
     {
         return DB::transaction(function () use ($dto, $transferId, $changeAppointment) {
+            $transfer = Transfer::findOrFail($transferId);
+            if (
+                !$changeAppointment &&
+                in_array($transfer->appointment?->status, [AppointmentStatusEnum::PENDING, AppointmentStatusEnum::ATTENDED], true)
+            )
+                return fail('This transfer already has an appointment, use the reschedule endpoint to change it', 409);
+
             $res = $this->appointmentService->create($dto);
 
             if ($res->did_succeed != true)
@@ -64,7 +71,7 @@ class TransferService extends Service
 
             $createdAppointmentId = $res->data->id;
 
-            Transfer::findOrFail($transferId)->update([
+            $transfer->update([
                 'appointment_id' => $createdAppointmentId,
             ]);
 
@@ -85,16 +92,24 @@ class TransferService extends Service
         )
             return fail('Transfer appointment was already attended, it can\'t be changed', 409);
 
-        $trans = Transfer::find($transferId);
-        $appointmentOfVisit = $trans ? $trans->appointment : null;
-        if ($appointmentOfVisit) {
-            $res = $this->appointmentService->cancel($appointmentOfVisit->id);
-            if ($res->did_succeed != true)
-                return $res;
-        }
+        // all or nothing: if the new time can't be booked, the old appointment stays
+        DB::beginTransaction();
+        try {
+            // cancel first, so that the same time can be booked again
+            $oldAppointment = Transfer::findOrFail($transferId)->appointment;
+            $res = $oldAppointment?->status === AppointmentStatusEnum::PENDING
+                ? $this->appointmentService->cancel($oldAppointment->id)
+                : null;
 
-        $res = $this->makeAppointmentForTransfer($dto, true, $transferId);
-        if ($res->did_succeed != true)
+            if (!$res || $res->did_succeed)
+                $res = $this->makeAppointmentForTransfer($dto, true, $transferId);
+
+            $res->did_succeed ? DB::commit() : DB::rollBack();
+        } catch (\Throwable $e) {
+            DB::rollBack();
+            throw $e;
+        }
+        if (!$res->did_succeed)
             return $res;
 
         return ok('Appointment of the transfer was changed successfully');

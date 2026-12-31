@@ -2,13 +2,14 @@
 
 namespace App\Http\Resources\Unavailability;
 
+use App\Traits\FormatsMaker;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use App\Traits\FormatsTimestamps;
 
 class UnavailabilityToAdminResource extends JsonResource
 {
-    use FormatsTimestamps;
+    use FormatsTimestamps, FormatsMaker;
 
     /**
      * Transform the resource into an array.
@@ -17,20 +18,6 @@ class UnavailabilityToAdminResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        if ($this->doctorUnavailability) {
-            $makerIdFieldName = 'doctor_id';
-            $makerFullnameFieldName = 'doctor_fullname';
-            $makerId = $this->doctorUnavailability->doctor_id;
-            $makerFullname = $this->doctorUnavailability->doctor->user->first_name . ' ' .
-                $this->doctorUnavailability->doctor->user->last_name;
-        } else {
-            $makerIdFieldName = 'made_by_admin_id';
-            $makerFullnameFieldName = 'made_by_admin_fullname';
-            $makerId = $this->medicalCenterUnavailability->made_by_admin_id;
-            $makerFullname = $this->medicalCenterUnavailability->madeByAdmin->user->first_name . ' ' .
-                $this->medicalCenterUnavailability->madeByAdmin->user->last_name;
-        }
-
         return [
             'id' => $this->id,
             'from_date' => $this->from_date->format('Y-m-d'),
@@ -38,8 +25,7 @@ class UnavailabilityToAdminResource extends JsonResource
             'reason_type' => $this->reason_type,
             'justification' => $this->justification,
             'type' => $this->type,
-            "$makerIdFieldName" => $makerId,
-            "$makerFullnameFieldName" => $makerFullname,
+            ...$this->makerFields(),
             ...$this->timestamps(),
         ];
     }

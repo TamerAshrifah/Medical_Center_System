@@ -3,7 +3,6 @@
 namespace App\Http\Requests\AdminController;
 
 use App\Enums\UserRoleEnum;
-use App\Enums\WorkScheduleTypeEnum;
 use App\Models\WorkSchedule;
 use Carbon\Carbon;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -28,10 +27,10 @@ class MonthlyReportRequest extends FormRequest
     public function rules(): array
     {
         $earliest_month = Carbon::parse(WorkSchedule::query()
-            ->where('type', WorkScheduleTypeEnum::MEDICAL_CENTER->value)
+            ->forMedicalCenter()
             ->orderBy('effective_from_date')
             ->firstOrFail()
-            ->value('effective_from_date'))->format('Y-m');
+            ->effective_from_date)->format('Y-m');
         // $today = Carbon::now()->subMonth()->format('Y-m');
         $late_month = Carbon::now()->format('Y-m');
         return [

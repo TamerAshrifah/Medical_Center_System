@@ -39,6 +39,8 @@ class DoctorController extends Controller
             UserRoleEnum::ADMIN->value => DoctorToAdminResource::class,
             UserRoleEnum::PATIENT->value => DoctorToPatientResource::class,
             UserRoleEnum::DOCTOR->value => DoctorToDoctorResource::class,
+            // users who haven't completed their registration see what patients see
+            'default' => DoctorToPatientResource::class,
         ], $recordOrCollection, $isCollection);
     }
 
@@ -69,10 +71,7 @@ class DoctorController extends Controller
     public function index(bool $with_unactive)
     {
         $userRole = $this->currentUserRole();
-        if (
-            $userRole == UserRoleEnum::PATIENT ||
-            $userRole == UserRoleEnum::DOCTOR
-        )
+        if ($userRole != UserRoleEnum::ADMIN)
             $with_unactive = false;
 
         $response = $this->doctorService->paginate($with_unactive, $userRole);

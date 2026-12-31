@@ -18,7 +18,7 @@ class UserService extends Service
 
     public function paginate(): Response
     {
-        $records = User::orderBy('created_at', 'desc')->paginate($this->perPage);
+        $records = User::orderBy('created_at', 'desc')->orderByDesc('id')->paginate($this->perPage);
         return ok($this->paginationMessage($records), $records->items());
     }
     public function create(UserDTO $dto): Response
@@ -32,7 +32,7 @@ class UserService extends Service
     public function update(int $id, UserDTOUpdate $userDTO): Response
     {
         return !$this->userRepository->update($id, $userDTO)
-            ? ok('Failed to updated user, please try again')
+            ? fail('Failed to update user, please try again', 500)
             : ok('User updated successfully');
     }
     public function delete(int $id): Response

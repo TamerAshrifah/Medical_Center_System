@@ -11,6 +11,8 @@ use App\Models\User;
 use App\Repositories\Interfaces\AdminRepositoryInterface;
 use App\Repositories\Interfaces\UserRepositoryInterface;
 use App\Traits\AssignsUserRole;
+use DB;
+use Illuminate\Support\Facades\Auth;
 
 class AdminService extends Service
 {
@@ -47,18 +49,21 @@ class AdminService extends Service
 
     public function unactive(int $id): Response
     {
-        $wasUnactivated = Admin::where('id', $id)->update(['is_active' => false]) > 0;
-        return !$wasUnactivated
-            ? fail('Admin wasn\'t unactivated, please try again', 500)
-            : ok('Admin was unactivated successfully');
-    }
+        $admin = Admin::findOrFail($id);
+        if ($admin->user_id == Auth::id())
+            return fail('You can\'t unactivate your own account', 409);
 
+        // revoking the tokens signs the admin out right away
+        DB::transaction(function () use ($admin) {
+            $admin->update(['is_active' => false]);
+            $admin->user?->tokens()->delete();
+        });
+        return ok('Admin was unactivated successfully');
+    }
     public function activate(int $id): Response
     {
-        $wasActivated = Admin::where('id', $id)->update(['is_active' => true]) > 0;
-        return !$wasActivated
-            ? fail('Admin wasn\'t activated successfully, please try again', 500)
-            : ok('Admin was activated successfully');
+        Admin::findOrFail($id)->update(['is_active' => true]);
+        return ok('Admin was activated successfully');
     }
 
     public function createMonthlyReport(string $dateOfMonth, int $idOfRequesterAdmin): Response
@@ -72,6 +77,7 @@ class AdminService extends Service
         $records = MonthlyReport::query()
             ->with(with_user('madeByAdmin'))
             ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->paginate($this->perPage);
 
         return ok($this->paginationMessage($records), $records->items());

@@ -15,25 +15,28 @@ class VisitRepository extends Repository implements VisitRepositoryInterface
                 ...with_user('appointment.doctor'),
             ])
             ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->paginate($perPage);
     }
-    public function paginatePatientVisits(int $perPage = 10, int $patientId)
+    public function paginatePatientVisits(int $perPage, int $patientId)
     {
         return Visit::
             whereHas('appointment', fn($q) => $q->where('patient_id', $patientId))
             ->with(with_user('appointment.doctor'))
             ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->paginate($perPage);
     }
-    public function paginateDoctorVisits(int $perPage = 10, int $doctorId)
+    public function paginateDoctorVisits(int $perPage, int $doctorId)
     {
         return Visit::
             whereHas('appointment', fn($q) => $q->where('doctor_id', $doctorId))
             ->with(with_user('appointment.patient'))
             ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->paginate($perPage);
     }
-    public function find($failIfNotExists = true, bool $withAppointment, int $id): Visit|null
+    public function find($failIfNotExists, bool $withAppointment, int $id): Visit|null
     {
         $query = Visit::query()
             ->when($withAppointment, fn($q) => $q->with([

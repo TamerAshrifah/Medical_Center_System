@@ -24,8 +24,8 @@ class UpdatePatientRequest extends FormRequest
     {
         return [
             'blood_type_id' => ['sometimes', 'integer', 'exists:blood_types,id'],
-            'allergies' => ['sometimes', 'string'],
-            'chronic_diseases' => ['sometimes', 'string'],
+            'allergies' => ['sometimes', 'string', 'max:255'],
+            'chronic_diseases' => ['sometimes', 'string', 'max:255'],
         ];
     }
 }

@@ -2,13 +2,14 @@
 
 namespace App\Models;
 
+use App\Traits\IsMaker;
 use Illuminate\Database\Eloquent\Model;
 use App\Traits\HasStandardTimestamps;
 use App\Traits\HasActiveState;
 
 class Admin extends Model
 {
-    use HasStandardTimestamps, HasActiveState;
+    use HasStandardTimestamps, HasActiveState, IsMaker;
 
     protected $guarded = [
         "id",
@@ -48,10 +49,6 @@ class Admin extends Model
         return $this->hasMany(MonthlyReport::class, 'made_by_admin_id');
     }
 
-    public function addedMedicalCenterWorkSchedules()
-    {
-        return $this->hasMany(MedicalCenterWorkSchedule::class, 'made_by_admin_id');
-    }
 
     public function patientComplaintsReviews()
     {

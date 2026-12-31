@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Enums\OtpTypeEnum;
 
-use App\Enums\UserRoleEnum;
 use App\GeneralClasses\Response;
 use App\Mail\SendOtpMail;
 use App\Models\Otp;
@@ -55,7 +54,8 @@ class OtpService extends Service
         }
         $user->email_verified_at = now();
         $user->save();
-        $user->load($user->role->value . ':id,user_id');
+        if ($user->role)
+            $user->load($user->role->value . ':id,user_id');
 
         $otpRecord->delete();
         return ok(
@@ -71,7 +71,8 @@ class OtpService extends Service
         $message = $user->role == null ?
             'OTP-Code verified successfully, now please complete your registration by filling the required patient data' :
             'OTP-Code verified successfully, you are now logged in';
-        $user->load($user->role->value . ':id,user_id');
+        if ($user->role)
+            $user->load($user->role->value . ':id,user_id');
         $otpRecord->delete();
         return ok(
             $message,
@@ -84,13 +85,18 @@ class OtpService extends Service
     private function _processForgotPasswordVerify(User $user, Otp $otpRecord): Response
     {
         $resetToken = Hash::make(bin2hex(random_bytes(32)));
-        DB::table('password_reset_tokens')->insert([
-            'email' => $user->email,
-            'token' => $resetToken,
-            'created_at' => now(),
-        ]);
+        // one row per email (the primary key): a new request replaces the previous token
+        DB::table('password_reset_tokens')->updateOrInsert(
+            ['email' => $user->email],
+            ['token' => $resetToken, 'created_at' => now()],
+        );
         $otpRecord->delete();
-        return ok('OTP-Code verified successfully, you can now reset your password', $resetToken);
+        if ($user->role)
+            $user->load($user->role->value . ':id,user_id');
+        return ok('OTP-Code verified successfully, you can now reset your password', [
+            'reset_token' => $resetToken,
+            'user' => $user,
+        ]);
     }
     public function verifyOtp(string $email, string $otpCode): Response
     {
@@ -113,12 +119,7 @@ class OtpService extends Service
             );
         }
 
-        if (
-            ($user->role == UserRoleEnum::ADMIN &&
-                !$user->admin->is_active) ||
-            ($user->role == UserRoleEnum::DOCTOR &&
-                !$user->doctor->is_active)
-        )
+        if ($user->isDeactivated())
             return fail('Sorry, your account is unactive, call the super admin', 403);
 
         switch ($otpRecord->type) {

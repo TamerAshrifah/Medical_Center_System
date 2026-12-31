@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Doctor;
 use App\DTOs\MedicalRecordAccess\MedicalRecordAccessDTO;
 use App\Enums\UserRoleEnum;
 use App\Http\Resources\MedicalRecordAccess\MedicalRecordAccessToAdminResource;
@@ -50,6 +51,8 @@ class MedicalRecordAccessController extends Controller
      */
     public function store(int $doctor_id, int $visit_id)
     {
+        Doctor::findOrFail($doctor_id, ['id']);
+
         $request = [
             'visit_id' => $visit_id,
             'patient_id' => Auth::user()->patient->id,

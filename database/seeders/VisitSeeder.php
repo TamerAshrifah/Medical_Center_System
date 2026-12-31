@@ -4,7 +4,6 @@ namespace Database\Seeders;
 
 use App\Models\Appointment;
 use App\Models\Visit;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 class VisitSeeder extends Seeder
@@ -18,7 +17,7 @@ class VisitSeeder extends Seeder
             $appointment = Appointment::findOrFail($i);
             Visit::create([
                 'appointment_id' => $appointment->id,
-                'actual_time' => $appointment->datetime->format('H:i'),
+                'actual_time' => $appointment->datetime->format('Y-m-d H:i'),
                 'medical_diagnosis' => "Diagnosis $i",
                 'prescription' => "Prescription $i",
                 'notes' => "Some notes $i",

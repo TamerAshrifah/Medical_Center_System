@@ -2,61 +2,52 @@
 
 namespace App\Repositories;
 
-use App\Enums\UnavailabilityTypeEnum;
+use App\Models\Admin;
+use App\Models\Doctor;
 use App\Models\Unavailability;
 use App\Repositories\Interfaces\UnavailabilityRepositoryInterface;
 use Carbon\Carbon;
 
 class UnavailabilityRepository extends Repository implements UnavailabilityRepositoryInterface
 {
-    // doctorUnavailability.doctor: the unavailabilities of a deleted doctor are not listed anymore
+    // whereHasMorph: the unavailabilities of a deleted doctor are not listed anymore
     public function paginateDoctorsUnavailabilities(bool $withPassed = false, int $perPage = 10)
     {
         return Unavailability::query()
-            ->whereHas('doctorUnavailability.doctor')
-            ->with([
-                'doctorUnavailability',
-                ...with_user('doctorUnavailability.doctor'),
-            ])
-            ->where('type', UnavailabilityTypeEnum::DOCTOR->value)
+            ->whereHasMorph('maker', Doctor::class)
+            ->with(with_user('maker'))
             ->orderBy('created_at', 'desc')
+            ->orderByDesc('id')
             ->when(!$withPassed, fn($q) => $q->where('to_date', '>=', Carbon::today()))
             ->paginate($perPage);
     }
 
-    public function paginateDoctorUnavailabilities(bool $withPassed = false, int $perPage = 10, int $doctorId)
+    public function paginateDoctorUnavailabilities(bool $withPassed, int $perPage, int $doctorId)
     {
         return Unavailability::query()
-            ->whereHas('doctorUnavailability', fn($q) => $q->where('doctor_id', $doctorId)->whereHas('doctor'))
-            ->with([
-                'doctorUnavailability',
-                ...with_user('doctorUnavailability.doctor'),
-            ])
-            ->where('type', UnavailabilityTypeEnum::DOCTOR->value)
+            ->whereHasMorph('maker', Doctor::class, fn($q) => $q->whereKey($doctorId))
+            ->with(with_user('maker'))
             ->orderBy('created_at', 'desc')
+            ->orderByDesc('id')
             ->when(!$withPassed, fn($q) => $q->where('to_date', '>=', Carbon::today()))
             ->paginate($perPage);
     }
 
     public function paginateMedicalUnavailabilities(bool $withPassed = false, int $perPage = 10)
     {
-        return Unavailability::
-            whereHas('medicalCenterUnavailability')
-            ->with([
-                'medicalCenterUnavailability',
-                ...with_user('medicalCenterUnavailability.madeByAdmin'),
-            ])
-            ->where('type', UnavailabilityTypeEnum::MEDICAL_CENTER->value)
+        return Unavailability::query()
+            ->whereHasMorph('maker', Admin::class)
+            ->with(with_user('maker'))
             ->when(!$withPassed, fn($q) => $q->where('to_date', '>=', Carbon::today()))
             ->orderBy('created_at', 'desc')
+            ->orderByDesc('id')
             ->paginate($perPage);
     }
 
     public function isMedicalCenterUnavailability(string $dateOfDay): Unavailability|null
     {
-        return Unavailability::
-            whereHas('medicalCenterUnavailability')
-            ->where('type', UnavailabilityTypeEnum::MEDICAL_CENTER->value)
+        return Unavailability::query()
+            ->forMedicalCenter()
             ->where('from_date', '<=', $dateOfDay)
             ->where('to_date', '>=', $dateOfDay)
             ->first();
@@ -64,9 +55,8 @@ class UnavailabilityRepository extends Repository implements UnavailabilityRepos
 
     public function isDoctorUnavailability(string $dateOfDay, int $doctorId): Unavailability|null
     {
-        return Unavailability::
-            whereHas('doctorUnavailability', fn($q) => $q->where('doctor_id', $doctorId))
-            ->where('type', UnavailabilityTypeEnum::DOCTOR->value)
+        return Unavailability::query()
+            ->forDoctor($doctorId)
             ->where('from_date', '<=', $dateOfDay)
             ->where('to_date', '>=', $dateOfDay)
             ->first();
@@ -75,7 +65,7 @@ class UnavailabilityRepository extends Repository implements UnavailabilityRepos
     public function isThereConflictWithAnotherUnavailabilityForDoctor(string $startDate, string $endDate, int $doctorId): bool
     {
         return Unavailability::query()
-            ->whereHas('doctorUnavailability', fn($q) => $q->where('doctor_id', $doctorId))
+            ->forDoctor($doctorId)
             ->whereDate('from_date', '<=', $endDate)
             ->whereDate('to_date', '>=', $startDate)
             ->exists();
@@ -84,7 +74,7 @@ class UnavailabilityRepository extends Repository implements UnavailabilityRepos
     public function isThereConflictWithAnotherUnavailabilityForMedicalCenter(string $startDate, string $endDate): bool
     {
         return Unavailability::query()
-            ->whereHas('medicalCenterUnavailability')
+            ->forMedicalCenter()
             ->whereDate('from_date', '<=', $endDate)
             ->whereDate('to_date', '>=', $startDate)
             ->exists();
